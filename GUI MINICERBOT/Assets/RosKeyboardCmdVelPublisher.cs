@@ -14,6 +14,7 @@ public class RosKeyboardCmdVelPublisher : MonoBehaviour
     public float publishMessageFrequency = 0.05f; // Cada cuanto se envía el mensaje.
     private float timeElapsed; // contador de tiempo desde la última publicación
     
+    /* ESTO LO UTILIZABA PARA ILUMINAR UNAS IMAGENES EN CANVA SEGÚN QUE TECLA SE PRESIONARA
     //Estas variables son las que hacen referencia a cada imagen en el Canvas
     public Image imgW;
     public Image imgA;
@@ -22,6 +23,7 @@ public class RosKeyboardCmdVelPublisher : MonoBehaviour
 
     public Color colorNormal = Color.gray;
     public Color colorPulsado = Color.yellow;
+    */
 
     void Start()
     {
@@ -35,11 +37,13 @@ public class RosKeyboardCmdVelPublisher : MonoBehaviour
 		  //No controlas la velocidad real del robot, porque los mensajes llegan demasiado rápido o lento.
     {
     
+         /*ACTUALIZAR COLOR DE LAS IMAGENES SEGÚN LA TECLA PULSADA
     	//En cada frame, actualizamos el color según que tecla esté pulsada
         imgW.color = Input.GetKey(KeyCode.W) ? colorPulsado : colorNormal;
         imgS.color = Input.GetKey(KeyCode.S) ? colorPulsado : colorNormal;
         imgA.color = Input.GetKey(KeyCode.A) ? colorPulsado : colorNormal;
         imgD.color = Input.GetKey(KeyCode.D) ? colorPulsado : colorNormal;
+        */   
     
         timeElapsed += Time.deltaTime; //Time.deltaTime = tiempo que pasó desde el último frame (en segundos).
 

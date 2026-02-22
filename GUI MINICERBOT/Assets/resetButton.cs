@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class resetButton: MonoBehaviour
 {
-    public RosKeyboardCmdVelPublisher movementScript; //Variable que almacena una referencia al script que gestiona el movimiento
+    public RosJoystickCmdVelPublisher movementScript; //Variable que almacena una referencia al script que gestiona el movimiento
 
     // Función que se llamará al pulsar el boton de STOP
     public void Reset()
