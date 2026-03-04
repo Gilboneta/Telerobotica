@@ -36,7 +36,7 @@ public class CameraSubscriber : MonoBehaviour
             ros.Unsubscribe(topicActual);
         }
 
-        topicActual = (selector.value == 0) ? topicSimulador : topicReal;
+        topicActual = (selector.value == 0) ? topicReal : topicSimulador;
 
         ros.Subscribe<CompressedImageMsg>(topicActual, topic_callback);
         

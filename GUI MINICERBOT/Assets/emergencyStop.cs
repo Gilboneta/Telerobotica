@@ -4,7 +4,7 @@ using RosMessageTypes.Geometry;
 
 public class emergencyStop : MonoBehaviour
 {
-    public RosJoystickCmdVelPublisher movementScript; //Variable que almacena una referencia al script que gestiona el movimiento
+    public RosKeyboardCmdVelPublisher movementScript; //Variable que almacena una referencia al script que gestiona el movimiento
     ROSConnection ros;
     public string topicName = "/cmd_vel";
 

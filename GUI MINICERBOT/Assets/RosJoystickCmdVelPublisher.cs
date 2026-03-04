@@ -18,6 +18,7 @@ public class RosJoystickCmdVelPublisher : MonoBehaviour
     public float publishMessageFrequency = 0.05f; // Cada cuanto se envía el mensaje.
     private float timeElapsed; // contador de tiempo desde la última publicación
     
+    
     // Start is called before the first frame update
     void Start()
     {
