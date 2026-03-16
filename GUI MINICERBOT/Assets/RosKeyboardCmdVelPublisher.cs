@@ -49,18 +49,21 @@ public class RosKeyboardCmdVelPublisher : MonoBehaviour
 
         if (timeElapsed > publishMessageFrequency) //Si el tiempo acumulado es mayor que un valor que queramos, se ejecuta accion
         {
-            float moveZ = 0f;  // variables que guardarán la velocidad lineal que queremos enviar al robot
-            float moveX = 0f;  // variables que guardarán la velocidad angular que queremos enviar al robot
+            float moveZ = 0f; // variables que guardarán la velocidad lineal que queremos enviar al robot para avance retroceso
+            float moveY = 0f; //  variables que guardarán la velocidad lineal que queremos enviar al robot para omnidireccional
+            float moveX = 0f; // variables que guardarán la velocidad angular que queremos enviar al robot
 
             if (Input.GetKey(KeyCode.W)) moveZ = linearSpeed;
             if (Input.GetKey(KeyCode.S)) moveZ = -linearSpeed;
             if (Input.GetKey(KeyCode.A)) moveX = angularSpeed;
             if (Input.GetKey(KeyCode.D)) moveX = -angularSpeed;
+            if (Input.GetKey(KeyCode.LeftArrow)) moveY = linearSpeed;
+            if (Input.GetKey(KeyCode.RightArrow)) moveY = -linearSpeed;
 
             // Crear mensaje Twist
             TwistMsg twist = new TwistMsg();
             twist.linear.x = moveZ;
-            twist.linear.y = 0f;
+            twist.linear.y = moveY;
             twist.linear.z = 0f;
 
             twist.angular.x = 0f;

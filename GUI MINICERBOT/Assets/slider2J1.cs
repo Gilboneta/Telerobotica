@@ -11,7 +11,7 @@ public class slider2J1 : MonoBehaviour
 
      public Slider mySlider;
      private ROSConnection ros; //variable que almacenará la conexión con ROS
-     public string topicName = "/joint_states_simulation"; //Tópico para joint del simulador
+     public string topicName = "/joint_states"; //Tópico para joint del simulador
     
     // Start is called before the first frame update
     void Start()
