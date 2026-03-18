@@ -8,6 +8,7 @@ public class RosKeyboardCmdVelPublisher : MonoBehaviour
     ROSConnection ros; //variable que almacenará la conexión con ROS
     public string topicName = "cmd_vel";
 
+    public float linearOmmi = 0.05f;
     public float linearSpeed = 0.1f;   // m/s
     public float angularSpeed = 0.1f;  // rad/s
 
@@ -57,8 +58,8 @@ public class RosKeyboardCmdVelPublisher : MonoBehaviour
             if (Input.GetKey(KeyCode.S)) moveZ = -linearSpeed;
             if (Input.GetKey(KeyCode.A)) moveX = angularSpeed;
             if (Input.GetKey(KeyCode.D)) moveX = -angularSpeed;
-            if (Input.GetKey(KeyCode.LeftArrow)) moveY = linearSpeed;
-            if (Input.GetKey(KeyCode.RightArrow)) moveY = -linearSpeed;
+            if (Input.GetKey(KeyCode.LeftArrow)) moveY = linearOmmi;
+            if (Input.GetKey(KeyCode.RightArrow)) moveY = -linearOmmi;
 
             // Crear mensaje Twist
             TwistMsg twist = new TwistMsg();

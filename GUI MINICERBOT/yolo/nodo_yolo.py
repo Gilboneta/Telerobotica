@@ -1,76 +1,110 @@
+#!/usr/bin/env python3
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CompressedImage
 from std_msgs.msg import String, Float32MultiArray
+from geometry_msgs.msg import Twist
 from cv_bridge import CvBridge
 from ultralytics import YOLO
-import cv2  # Importante para guardar la imagen de diagnóstico
+import cv2
 
 class NodoYolo(Node):
     def __init__(self):
         super().__init__('nodo_yolo')
         
-        # 1. Cargamos el modelo
+        # --- Modelo YOLO ---
         self.get_logger().info("Cargando modelo YOLO...")
-        self.modelo = YOLO('best.pt') 
+        self.modelo = YOLO('best.pt')
         self.bridge = CvBridge()
         self.imagen_actual = None
-        self._check_res = False # Bandera para imprimir la resolución solo una vez
+        self._check_res = False
+        
+        # --- Variables de control ---
+        self.activo = False       # activa el movimiento del robot
+        self.x_objetivo = None    # posición x del botón detectado
 
-        # 2. Suscripción al video comprimido
-        # Asegúrate de que este tópico sea el correcto (/image_raw/compressed)
+        # --- Suscripciones ---
         self.create_subscription(
-            CompressedImage, 
-            '/image_raw/compressed', 
-            self.guardar_video, 
-            qos_profile_sensor_data)
-        
-        # 3. Suscripción a la orden de Unity
-        self.create_subscription(String, '/yolo/orden', self.procesar_imagen, 10)
+            CompressedImage,
+            '/image_raw/compressed',
+            self.guardar_video,
+            qos_profile_sensor_data
+        )
+        self.create_subscription(
+            String,
+            '/yolo/orden',
+            self.procesar_orden,
+            10
+        )
 
-        # 4. Publicador de coordenadas
+        # --- Publicadores ---
         self.publicador = self.create_publisher(Float32MultiArray, '/yolo/coordenadas', 10)
-        
-        self.get_logger().info("Python: ¡Listo y esperando órdenes de Unity!")
+        self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 10)
 
+        # --- Timer para control del robot ---
+        self.create_timer(0.1, self.controlar_robot)
+
+        self.get_logger().info("Nodo YOLO listo, esperando órdenes de Unity...")
+
+    # --- Guardar cada frame ---
     def guardar_video(self, msg):
-        # Convertir mensaje ROS a imagen OpenCV
         self.imagen_actual = self.bridge.compressed_imgmsg_to_cv2(msg, desired_encoding='bgr8')
         
-        # LOG DE RESOLUCIÓN: Esto nos dirá la verdad sobre el tamaño
+        # Solo log de resolución una vez
         if not self._check_res:
             alto, ancho, _ = self.imagen_actual.shape
-            self.get_logger().info(f"RESOLUCIÓN DETECTADA: El robot envía {ancho}x{alto} píxeles")
+            self.get_logger().info(f"RESOLUCIÓN DETECTADA: {ancho}x{alto}")
             self._check_res = True
 
-    def procesar_imagen(self, msg):
-        if self.imagen_actual is None:
-            self.get_logger().warning("Python: Aún no recibo imágenes del video.")
+        # --- Detección continua si activo ---
+        if self.activo and self.imagen_actual is not None:
+            resultados = self.modelo(self.imagen_actual)
+            if len(resultados[0].boxes) > 0:
+                caja = resultados[0].boxes[0]
+                x, _, w, _ = caja.xywhn[0].tolist()  # Solo nos importa x y ancho
+                self.x_objetivo = x
+
+                # Publicar coordenadas a Unity (aunque Unity solo use x si quieres)
+                mensaje = Float32MultiArray()
+                mensaje.data = [x, w]
+                self.publicador.publish(mensaje)
+
+                # Diagnóstico opcional: guardar imagen
+                cv2.imwrite('lo_que_ve_la_ia.jpg', self.imagen_actual)
+
+    # --- Callback de Unity ---
+    def procesar_orden(self, msg):
+        self.get_logger().info("Orden recibida de Unity: comenzar detección y centrado")
+        self.activo = True
+
+    # --- Control lateral del robot ---
+    def controlar_robot(self):
+        if not self.activo or self.x_objetivo is None:
             return
-            
-        self.get_logger().info("Python: ¡Orden recibida! Procesando...")
 
-        # --- DIAGNÓSTICO: Guardar lo que ve la IA ---
-        cv2.imwrite('lo_que_ve_la_ia.jpg', self.imagen_actual)
-        self.get_logger().info("FOTO GUARDADA: Revisa el archivo 'lo_que_ve_la_ia.jpg' para ver si coincide con Unity.")
-        
-        # Ejecutar detección
-        resultados = self.modelo(self.imagen_actual) 
+        error = self.x_objetivo - 0.5  # distancia del centro horizontal
+        twist = Twist()
+        dead_zone = 0.05       # tolerancia para no oscilar
+        velocidad_fija = 0.05  # velocidad lateral fija
 
-        if len(resultados[0].boxes) > 0:
-            caja = resultados[0].boxes[0] 
-            # xywhn devuelve valores normalizados (0 a 1)
-            x, y, ancho, alto = caja.xywhn[0].tolist() 
-            
-            # Enviar a Unity
-            mensaje = Float32MultiArray()
-            mensaje.data = [x, y, ancho, alto]
-            self.publicador.publish(mensaje)
-            
-            self.get_logger().info(f"Python: ¡Detectado! X:{x:.3f}, Y:{y:.3f} | Enviando a Unity...")
+        if abs(error) > dead_zone:
+            # Mover lateralmente a velocidad fija según dirección
+            twist.linear.y = velocidad_fija if error > 0 else -velocidad_fija
         else:
-            self.get_logger().info("Python: No se detectó nada en esta imagen.")
+            twist.linear.y = 0.0
+            self.get_logger().info("Botón centrado horizontalmente!")
+            self.activo = False  # opcional: parar detección al centrar
+
+        # No mover hacia adelante ni en vertical
+        twist.linear.x = 0.0
+        twist.linear.z = 0.0
+        twist.angular.x = 0.0
+        twist.angular.y = 0.0
+        twist.angular.z = 0.0
+
+        self.cmd_vel_pub.publish(twist)
+
 
 def main(args=None):
     rclpy.init(args=args)
@@ -82,6 +116,7 @@ def main(args=None):
     finally:
         nodo.destroy_node()
         rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()
