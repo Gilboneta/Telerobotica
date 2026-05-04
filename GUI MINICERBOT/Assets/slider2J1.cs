@@ -1,44 +1,71 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using Unity.Robotics.ROSTCPConnector; //Importa el ROS-TCP-Connector, que permite comunicar Unity con ROS
-using RosMessageTypes.Sensor; //Para el tipo de mensaje que nos ofrece el tópico de la joint 2J1
+using Unity.Robotics.ROSTCPConnector;
+using RosMessageTypes.Sensor;
 
 
 public class slider2J1 : MonoBehaviour
 {
+   [Header("UI")]
+   public Slider toolSlider;
 
-     public Slider mySlider;
-     private ROSConnection ros; //variable que almacenará la conexión con ROS
-     public string topicName = "/joint_states"; //Tópico para joint del simulador
-    
-    // Start is called before the first frame update
-    void Start()
-    {
-    	ros = ROSConnection.GetOrCreateInstance(); 
-    	ros.RegisterPublisher<JointStateMsg>(topicName);
-    	
-    	// Listener: cada vez que el slider cambie, publica
-        mySlider.onValueChanged.AddListener(delegate { ActualizarJoint();} );
-        ActualizarJoint();
-    }
 
-    void ActualizarJoint() {
-    
-        // Crear un mensaje JointState
-        JointStateMsg jointStateMsg = new JointStateMsg();
+   [Header("ROS")]
+   public string jointName = "2J1";
+   public string topicName = "/joint_states";
 
-        // Nombre de la articulación (puedes poner el nombre que uses en tu robot)
-        jointStateMsg.name = new string[] { "2J1" };
 
-        // Posición actual del slider como valor de la articulación
-        jointStateMsg.position = new double[] { mySlider.value, 0.0 };
-        
-        jointStateMsg.velocity = new double[] { 200.0 };
+   private ROSConnection ros;
+   double currentValue;
 
-        // Publicar en ROS
-        ros.Publish(topicName, jointStateMsg);
-    
-    }
+
+   void Start()
+   {
+       // Obtener instancia de ROS
+       ros = ROSConnection.GetOrCreateInstance();
+
+
+       // Registrar publisher UNA sola vez
+       ros.RegisterPublisher<JointStateMsg>(topicName);
+
+
+       // Configurar slider
+       toolSlider.minValue = 0;
+       toolSlider.maxValue = 400000f;
+       toolSlider.value = 0;
+
+
+       // Añadir listener para enviar datos cuando se mueve
+       toolSlider.onValueChanged.AddListener(OnSliderChanged);
+
+
+       currentValue = toolSlider.value;
+   }
+
+
+   void OnDestroy(){
+       toolSlider.onValueChanged.RemoveListener(OnSliderChanged);
+   }
+
+
+   public void OnSliderChanged(float value)
+   {
+       currentValue = value;
+       Debug.Log("Valor del slider recibido: " + currentValue);
+
+
+   }
+
+
+   void Update(){
+       JointStateMsg msg = new JointStateMsg();
+       msg.name = new string[] { jointName };
+       msg.position = new double[] { currentValue };
+       msg.velocity = new double[] { 0 };
+       msg.effort = new double[] { 0 };
+
+
+       ros.Publish(topicName, msg);
+   }
 }
+

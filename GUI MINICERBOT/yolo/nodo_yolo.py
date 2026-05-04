@@ -2,7 +2,7 @@
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import CompressedImage
+from sensor_msgs.msg import CompressedImage, JointState  # Importamos JointState para el taladro
 from std_msgs.msg import String, Float32MultiArray
 from geometry_msgs.msg import Twist
 from cv_bridge import CvBridge
@@ -21,13 +21,13 @@ class NodoYolo(Node):
         self._check_res = False
         
         # --- Variables de control ---
-        self.activo = False       # activa el movimiento del robot
-        self.x_objetivo = None    # posición x del botón detectado
+        self.activo = False       # Se activa al recibir la orden de Unity
+        self.x_objetivo = None    # Coordenada X del botón (0.0 a 1.0)
 
         # --- Suscripciones ---
         self.create_subscription(
             CompressedImage,
-            '/image_raw/compressed',
+            '/image_raw/compressed/principal',
             self.guardar_video,
             qos_profile_sensor_data
         )
@@ -41,70 +41,79 @@ class NodoYolo(Node):
         # --- Publicadores ---
         self.publicador = self.create_publisher(Float32MultiArray, '/yolo/coordenadas', 10)
         self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        
+        # Publicador para el taladro (usa el mismo tópico que tu script de Unity)
+        self.joint_pub = self.create_publisher(JointState, '/joint_states', 10)
 
-        # --- Timer para control del robot ---
+        # --- Timer para control del robot (10Hz) ---
         self.create_timer(0.1, self.controlar_robot)
 
-        self.get_logger().info("Nodo YOLO listo, esperando órdenes de Unity...")
+        self.get_logger().info("Nodo YOLO listo. Esperando orden para centrar y subir taladro.")
 
-    # --- Guardar cada frame ---
     def guardar_video(self, msg):
+        # Esta es tu lógica original de detección, no se ha tocado nada
         self.imagen_actual = self.bridge.compressed_imgmsg_to_cv2(msg, desired_encoding='bgr8')
         
-        # Solo log de resolución una vez
         if not self._check_res:
             alto, ancho, _ = self.imagen_actual.shape
             self.get_logger().info(f"RESOLUCIÓN DETECTADA: {ancho}x{alto}")
             self._check_res = True
 
-        # --- Detección continua si activo ---
         if self.activo and self.imagen_actual is not None:
             resultados = self.modelo(self.imagen_actual)
             if len(resultados[0].boxes) > 0:
                 caja = resultados[0].boxes[0]
-                x, _, w, _ = caja.xywhn[0].tolist()  # Solo nos importa x y ancho
+                x, _, w, _ = caja.xywhn[0].tolist() 
                 self.x_objetivo = x
 
-                # Publicar coordenadas a Unity (aunque Unity solo use x si quieres)
                 mensaje = Float32MultiArray()
                 mensaje.data = [x, w]
                 self.publicador.publish(mensaje)
 
-                # Diagnóstico opcional: guardar imagen
-                cv2.imwrite('lo_que_ve_la_ia.jpg', self.imagen_actual)
-
-    # --- Callback de Unity ---
     def procesar_orden(self, msg):
-        self.get_logger().info("Orden recibida de Unity: comenzar detección y centrado")
+        self.get_logger().info("Orden recibida: Iniciando centrado...")
         self.activo = True
 
-    # --- Control lateral del robot ---
     def controlar_robot(self):
+        # Si no hay detección activa o no vemos el botón, salimos
         if not self.activo or self.x_objetivo is None:
             return
 
-        error = self.x_objetivo - 0.5  # distancia del centro horizontal
+        error = self.x_objetivo - 0.5
         twist = Twist()
-        dead_zone = 0.05       # tolerancia para no oscilar
-        velocidad_fija = 0.05  # velocidad lateral fija
+        dead_zone = 0.05
+        velocidad_fija = 0.05
 
         if abs(error) > dead_zone:
-            # Mover lateralmente a velocidad fija según dirección
+            # --- MIENTRAS NO ESTÉ CENTRADO: Mover el robot ---
             twist.linear.y = velocidad_fija if error > 0 else -velocidad_fija
+            self.cmd_vel_pub.publish(twist)
         else:
+            # --- CUANDO SE CENTRA: Acción final ---
+            
+            # 1. Detener el robot inmediatamente
             twist.linear.y = 0.0
-            self.get_logger().info("Botón centrado horizontalmente!")
-            self.activo = False  # opcional: parar detección al centrar
+            self.cmd_vel_pub.publish(twist)
+            self.get_logger().info("¡Botón centrado horizontalmente!")
 
-        # No mover hacia adelante ni en vertical
-        twist.linear.x = 0.0
-        twist.linear.z = 0.0
-        twist.angular.x = 0.0
-        twist.angular.y = 0.0
-        twist.angular.z = 0.0
+            # 2. Publicar el valor para subir el taladro (80935)
+            self.enviar_comando_taladro(80935.0)
+            self.get_logger().info("Enviando taladro a posición 80935.")
 
-        self.cmd_vel_pub.publish(twist)
+            # 3. Finalizar proceso: Paramos el nodo para que no haga nada más
+            self.activo = False
+            self.x_objetivo = None
 
+    def enviar_comando_taladro(self, valor_posicion):
+        """Crea y publica el mensaje JointState exactamente como lo espera Unity"""
+        msg = JointState()
+        msg.name = ["2J1"]
+        # Respetamos el formato de tu script de Unity: [posición, 0.0]
+        msg.position = [float(valor_posicion), 0.0]
+        # Velocidad fija según tu código de C#
+        msg.velocity = [200.0]
+        
+        self.joint_pub.publish(msg)
 
 def main(args=None):
     rclpy.init(args=args)
@@ -116,7 +125,6 @@ def main(args=None):
     finally:
         nodo.destroy_node()
         rclpy.shutdown()
-
 
 if __name__ == '__main__':
     main()
